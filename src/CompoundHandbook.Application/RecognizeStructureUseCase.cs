@@ -43,84 +43,22 @@ using CompoundHandbook.Resolution;
 namespace CompoundHandbook.Application 
 {
     // RecognizeStructureUseCase coordinates OCSR and the existing chemical-entity resolution system.
-    public sealed class RecognizeStructureUseCase : IRecognizeStructureUseCase 
+    public sealed class RecognizeStructureUseCase(
+    IOCSRProvider provider, IChemicalEntityResolver resolver) : IRecognizeStructureUseCase
     {
-        /*
-        ocsrProvider references the component responsible for performing OCSR.
-        The field uses the IOCSRProvider interface rather than depending on a 
-        particular concrete OCSR implementation.
-        */
-        private readonly IOCSRProvider ocsrProvider;
-
-        /*
-        chemicalEntityResolver references the existing chemical-resolution abstraction.
-        Recognized structure candidates can therefore be passed into the same
-        resolution pipeline used elsewhere in Compound Handbook.
-        */
-        private readonly IChemicalEntityResolver chemicalEntityResolver;
-
-        /*
-        The constructor receives the dependencies required by this use case.
-        Parameter ocsrProvider performs the actual optical chemical structure recognition.
-        Parameter chemicalEntityResolver attempts to resolve recognized chemical identifiers 
-        into ChemicalEntity objects.
-        The supplied dependencies are stored in the corresponding readonly fields.
-        */
-        public RecognizeStructureUseCase(IOCSRProvider ocsrProvider, IChemicalEntityResolver chemicalEntityResolver)
+        public async Task<StructureRecognitionResult> ExecuteAsync(StructureImageInput input, CancellationToken cancellationToken)
         {
-            this.ocsrProvider = ocsrProvider;
-            this.chemicalEntityResolver = chemicalEntityResolver;
-        }
-
-        /*
-        Execute performs the application-level structure-recognition workflow.
-        Step 1: Send the supplied image to the OCSR provider.
-        Step 2: Receive the StructureRecognitionResult.
-        Step 3: If recognition failed, immediately return that result.
-        Step 4: If recognition succeeded, examine each recognized candidate.
-        Step 5: Convert the candidate's SMILES representation into a ChemicalIdentifier
-        Step 6: Construct a ChemicalResolutionRequest.
-        Step 7: Pass that request into the existing chemical-entity resolver.
-        Step 8: Return the original StructureRecognitionResult.
-        */
-        public StructureRecognitionResult Execute(StructureImageInput input)
-        {
-            // Ask the configured OCSR provider to examine the supplied image.
-            StructureRecognitionResult recognitionResult = ocsrProvider.Recognize(input);
-        
-
-            // Return the recognition result immediately if recognition doesn't succeeds
-            if (!recognitionResult.Success)
+            var result = await provider.RecognizeAsync(input, cancellationToken);
+            if (!result.Success) return result;
             {
-                return recognitionResult;
+                var candidates = result.Candidates.Select(candidate =>
+                {
+                    var identifier = string.IsNullOrEmpty(candidate.InChI) ? new ChemicalIdentifier(ChemicalIdentifierType.Smiles, candidate.Smiles) : new ChemicalIdentifier(ChemicalIdentifierType.InChI, candidate.InChI);
+                    var resolution = resolver.Resolve(new(candidate.Smiles, ChemicalInputKind.StructureImage, null!, identifier));
+                    return resolution.ResolvedEntity is Molecule molecule && molecule.Identifiers.Any(id => id.Type == ChemicalIdentifierType.Smiles && id.Value == candidate.Smiles) ? candidate with { Molecule = molecule, CatalogMatch = true } : candidate;
+                }).ToArray();
+                return new(true, candidates, result.Messages);
             }
-
-            // Recognition may produce more than one possible candidate.
-            // foreach processes each StructureRecognitionCandidate contained in the Candidates collection.
-            foreach (StructureRecognitionCandidate candidate in recognitionResult.Candidates)
-            {
-                // Convert the candidate's SMILES string into a typed ChemicalIdentifier.
-                ChemicalIdentifier identifier = CreateChemicalIdentifier(candidate);
-
-                // Create a request for the existing chemical-resolution system.
-                ChemicalResolutionRequest resolutionRequest = new ChemicalResolutionRequest(candidate.Smiles, ChemicalInputKind.StructureImage, null, identifier);
-
-                // Pass the recognized chemical identifier through the ordinary chemical-entity resolution system.
-                chemicalEntityResolver.Resolve(resolutionRequest);
-            }
-        
-            // Return the recognition result originally produced by the OCSR provider (preserving the contract declaired by IRecognizeStructureUseCase)
-            return recognitionResult;
-        }
-        
-        /*
-        CreateChemicalIdentifier converts a recognized OCSR candidate into the
-        ChemicalIdentifier representation expected by the Domain and Resolution
-        layers.
-        */
-        private static ChemicalIdentifier CreateChemicalIdentifier(StructureRecognitionCandidate candidate)
-        {
-            return new ChemicalIdentifier(ChemicalIdentifierType.Smiles, candidate.Smiles);
         }
     }
 }
