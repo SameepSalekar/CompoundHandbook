@@ -61,6 +61,9 @@ namespace CompoundHandbook.Parsing
         recognition process so that chemical information can first be extracted
         from the image and then used by the rest of the Compound Handbook.
         */
-        StructureImage
+        StructureImage,
+        Smiles,
+        InChI,
+        CatalogId
     }
 }
