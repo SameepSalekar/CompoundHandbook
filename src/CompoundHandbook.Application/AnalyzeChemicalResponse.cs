@@ -73,21 +73,21 @@ namespace CompoundHandbook.Application
         to the entity according to the classification logic implemented elsewhere
         in the Compound Handbook.
         */
-        public ChemicalClassificationResult Classification { get; }
+        public ChemicalClassificationResult? Classification { get; }
 
         /*
-        Formula stores the ChemicalFormula associated with the analyzed entity.
-        ChemicalFormula belongs to the Domain system and represents the chemical
+        Formula stores the ChemicalFormula? associated with the analyzed entity.
+        ChemicalFormula? belongs to the Domain system and represents the chemical
         formula used by downstream calculation operations.
         */
-        public ChemicalFormula Formula { get; }
+        public ChemicalFormula? Formula { get; }
 
         /*
         MolarMass stores the result produced by the molar-mass calculation.
-        CalculationResult is used rather than storing only a raw numeric value because
+        CalculationResult? is used rather than storing only a raw numeric value because
         the calculation system can represent the result through its own result contract.
         */
-        public CalculationResult MolarMass { get; }
+        public CalculationResult? MolarMass { get; }
 
         /*
         PercentComposition stores the elemental percent-composition results.
@@ -114,10 +114,10 @@ namespace CompoundHandbook.Application
 
         /*
         Properties stores the result of experimental-property retrieval.
-        PropertyRetrievalResult packages the information produced by the chemical
+        PropertyRetrievalResult? packages the information produced by the chemical
         property retrieval system.
         */
-        public PropertyRetrievalResult Properties { get; }
+        public PropertyRetrievalResult? Properties { get; }
 
         /*
         Messages stores application-level messages collected while the chemical
@@ -134,7 +134,7 @@ namespace CompoundHandbook.Application
         The constructor assigns those supplied result objects to their corresponding
         read-only properties.
         */
-        public AnalyzeChemicalResponse(ChemicalEntityResolutionResult resolution, ChemicalClassificationResult classification, ChemicalFormula formula, CalculationResult molarMass, IReadOnlyCollection<ElementPercentComposition> percentComposition, IReadOnlyCollection<StructureGenerationResult> structures, PropertyRetrievalResult properties, IReadOnlyCollection<string> messages)
+        public AnalyzeChemicalResponse(ChemicalEntityResolutionResult resolution, ChemicalClassificationResult? classification, ChemicalFormula? formula, CalculationResult? molarMass, IReadOnlyCollection<ElementPercentComposition> percentComposition, IReadOnlyCollection<StructureGenerationResult> structures, PropertyRetrievalResult? properties, IReadOnlyCollection<string> messages)
         {
             // Supplied resolution parameter gets assigned to the Resolution property.
             Resolution = resolution;
