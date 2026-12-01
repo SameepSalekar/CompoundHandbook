@@ -10,6 +10,9 @@ For ionic compounds and other substances that do not exist as discrete molecules
 unit can instead represent the simplest electrically neutral ratio of the ions or elements 
 in the substance.
 
+For polymers, a chemical formula can represent the elemental composition of a repeating
+structural unit rather than the elemental composition of an entire polymer chain.
+
 The purpose of this file is to identify what kind of chemical formula is being stored.
 */
 
@@ -35,9 +38,9 @@ namespace CompoundHandbook.Domain
     {
         /*
         Represents a chemical formula whose particular formula type is currently unknown.
-        This value is useful when the Compound Handbook knows the formula itself but has'nt
+        This value is useful when the Compound Handbook knows the formula itself but has not
         yet determined whether that formula should be interpreted as an empirical formula,
-        molecular formula, or formula unit. 
+        molecular formula, formula unit, or repeat-unit formula.
         */
         Unknown,
 
@@ -64,6 +67,37 @@ namespace CompoundHandbook.Domain
         For example, NaCl represents the simplest ratio of sodium ions to chloride ions 
         rather than one individual NaCl molecule.
         */
-        FormulaUnit
+        FormulaUnit,
+
+        /*
+        Represents the chemical formula of a repeating structural unit inside a polymer.
+
+        A repeating structural unit is a structural unit whose repetition constitutes
+        a regular polymer chain.
+
+        For example, polyethylene can be represented using the following repeating
+        structural unit:
+
+        [-CH2-CH2-]n
+
+        The chemical formula of the repeating structural unit in this example is C2H4.
+
+        The 'n' represents the number of times that the structural unit repeats inside
+        a particular polymer chain.
+
+        Unlike a molecular formula, the repeat-unit formula does not describe the total
+        number of atoms of each element contained inside the entire polymer molecule.
+
+        Different polymer chains can contain different numbers of repeating structural
+        units and can therefore have different molecular formulas and molecular masses.
+
+        The repeat-unit formula also does not necessarily describe how the atoms inside
+        the repeating structural unit are connected to each other.
+
+        The RepeatUnit value therefore allows the Compound Handbook to distinguish
+        the chemical formula of a polymer's repeating structural unit from an empirical
+        formula, molecular formula, or formula unit.
+        */
+        RepeatUnit
     }
 }
