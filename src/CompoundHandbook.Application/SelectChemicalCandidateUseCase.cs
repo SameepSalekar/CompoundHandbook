@@ -46,6 +46,7 @@ The Execute method contains the main application workflow.
 */
 
 using System.Collections.Generic;
+using CompoundHandbook.Parsing;
 using CompoundHandbook.Calculations;
 using CompoundHandbook.Classification;
 using CompoundHandbook.DataContracts;
@@ -57,7 +58,7 @@ using CompoundHandbook.Validation;
 namespace CompoundHandbook.Application
 {
     // SelectChemicalCandidateUseCase continues chemical analysis using a ChemicalEntity explicitly selected by the caller.
-    public sealed class SelectChemicalCandidateUseCase : ISelectChemicalCandidateUseCase 
+    public sealed class SelectChemicalCandidateUseCase : ISelectChemicalCandidateUseCase
     {
         // chemicalEntityRepository provides access to stored ChemicalEntity objects.
         private readonly IChemicalEntityRepository chemicalEntityRepository;
@@ -70,6 +71,7 @@ namespace CompoundHandbook.Application
 
         // molecularFormulaGenerator generates a ChemicalFormula from a Molecule's MolecularGraph.
         private readonly IMolecularFormulaGenerator molecularFormulaGenerator;
+        private readonly ChemicalFormulaParser formulaParser;
 
         // molarMassCalculator calculates the molar mass associated with a ChemicalFormula.
         private readonly IMolarMassCalculator molarMassCalculator;
@@ -90,12 +92,14 @@ namespace CompoundHandbook.Application
         public SelectChemicalCandidateUseCase(IChemicalEntityRepository chemicalEntityRepository, IChemicalEntityValidator chemicalEntityValidator,
         IChemicalEntityClassifier chemicalEntityClassifier, IMolecularFormulaGenerator molecularFormulaGenerator,
         IMolarMassCalculator molarMassCalculator, IPercentCompositionCalculator percentCompositionCalculator,
-        StructureGenerationService structureGenerationService, CachedChemicalPropertyService chemicalPropertyService)
+        StructureGenerationService structureGenerationService, CachedChemicalPropertyService chemicalPropertyService,
+        ChemicalFormulaParser formulaParser)
         {
             this.chemicalEntityRepository = chemicalEntityRepository;
             this.chemicalEntityValidator = chemicalEntityValidator;
             this.chemicalEntityClassifier = chemicalEntityClassifier;
             this.molecularFormulaGenerator = molecularFormulaGenerator;
+            this.formulaParser = formulaParser;
             this.molarMassCalculator = molarMassCalculator;
             this.percentCompositionCalculator = percentCompositionCalculator;
             this.structureGenerationService = structureGenerationService;
@@ -105,46 +109,53 @@ namespace CompoundHandbook.Application
         // Execute continues chemical analysis using the ChemicalEntity selected by the caller.
         public AnalyzeChemicalResponse Execute(SelectChemicalCandidateRequest request)
         {
-            // Collect messages produced during validation and other application processing.
+            var entity = chemicalEntityRepository.FindById(request.CandidateEntityId)
+                ?? throw new NotSupportedException("The selected chemical record is unavailable.");
+            return AnalyzeEntity(entity, request);
+        }
+
+        public AnalyzeChemicalResponse ExecuteConfirmed(Molecule molecule, SelectChemicalCandidateRequest request)
+        {
+            return AnalyzeEntity(molecule, request);
+        }
+
+        private AnalyzeChemicalResponse AnalyzeEntity(ChemicalEntity entity, SelectChemicalCandidateRequest request)
+        {
             List<string> messages = new();
-
-            // Collect the result produced by each requested structure-generation operation.
             List<StructureGenerationResult> structures = new();
-
-            // Retrieve the ChemicalEntity selected by the caller.
-            ChemicalEntity entity = chemicalEntityRepository.FindById(request.CandidateEntityId);
-
-            // Validate the selected ChemicalEntity.
-            ValidationResult entityValidation = chemicalEntityValidator.Validate(entity);
-
-            // Copy validation messages into the application-level message collection.
-            AddValidationMessages(entityValidation, messages);
-
-            // Classify the selected ChemicalEntity.
-            ChemicalClassificationResult classification = chemicalEntityClassifier.Classify(entity);
-
-            // Prepare the ChemicalFormula.
-
-
-
-            // Ensure the selected ChemicalEntity is a Molecule.
-            if (entity is not Molecule molecule)
+            var validation = chemicalEntityValidator.Validate(entity);
+            if (!validation.IsValid)
             {
-                throw new InvalidOperationException("The selected ChemicalEntity must be a Molecule.");
+                throw new NotSupportedException("The selected chemical record is invalid.");
             }
 
-            // Calculate molar mass using the generated ChemicalFormula.
-            ChemicalFormula formula = molecularFormulaGenerator.Generate(molecule.Graph);
-            
+            AddValidationMessages(validation, messages);
+            var classification = chemicalEntityClassifier.Classify(entity);
+            var formula = GetFormula(entity);
+
+
+
             // Calculate molar mass using the generated ChemicalFormula.
             CalculationResult molarMass = molarMassCalculator.Calculate(formula);
-    
+
             // Calculate elemental percent composition.
             IReadOnlyCollection<ElementPercentComposition> percentComposition = percentCompositionCalculator.Calculate(formula);
 
-            // Perform every ChemicalOperation requested by the caller.
-            foreach(ChemicalOperation operation in request.RequestedOperations) 
+            // A composition-only record has no graph to depict.
+            if (entity is Molecule { Graph.Atoms.Count: 0 })
             {
+                messages.Add("The catalog provides the formula but no molecular graph for structure rendering.");
+            }
+
+            // Perform every ChemicalOperation requested by the caller.
+            foreach(ChemicalOperation operation in request.RequestedOperations)
+            {
+                if (entity is Molecule { Graph.Atoms.Count: 0 })
+                {
+                    structures.Add(new(StructureGenerationStatus.Unsupported, null, ["The catalog has no molecular graph for this record."]));
+                    continue;
+                }
+
                 // Create one StructureGenerationRequest for the current operation
                 StructureGenerationRequest structureRequest = new StructureGenerationRequest(entity, operation);
 
@@ -156,7 +167,8 @@ namespace CompoundHandbook.Application
             }
 
             // Retrieve the experimental properties requested by the caller.
-            PropertyRetrievalResult properties = RetrieveProperties(entity, request.RequestedProperties);
+            PropertyRetrievalResult? properties = request.RequestedProperties.Count > 0
+                ? RetrieveProperties(entity, request.RequestedProperties) : null;
 
             // Create a resolution result representing the entity as resolved.
             ChemicalEntityResolutionResult resolution = CreateResolutionResult(entity);
@@ -165,12 +177,35 @@ namespace CompoundHandbook.Application
             return new AnalyzeChemicalResponse(resolution, classification, formula, molarMass, percentComposition, structures, properties, messages);
         }
 
+        private ChemicalFormula GetFormula(ChemicalEntity entity)
+        {
+            if (entity is Molecule { Graph.Atoms.Count: > 0 } molecule)
+            {
+                return molecularFormulaGenerator.Generate(molecule.Graph);
+            }
+
+            var text = entity.Identifiers.FirstOrDefault(id => id.Type == ChemicalIdentifierType.Formula)?.Value;
+            var parsed = text is null ? null : formulaParser.Parse(text);
+            if (parsed is not { Success: true })
+            {
+                throw new NotSupportedException("The selected record has no supported formula.");
+            }
+
+            var kind = entity switch
+            {
+                Polymer => FormulaKind.RepeatUnit,
+                Molecule => FormulaKind.Molecular,
+                _ => FormulaKind.FormulaUnit
+            };
+            return new ChemicalFormula(parsed.Formula.OriginalText, kind, parsed.Formula.ElementCounts, parsed.Formula.Charge);
+        }
+
         // RetrieveProperties creates the PropertyQuery required by the chemical property service.
-        private PropertyRetrievalResult RetrieveProperties(ChemicalEntity entity, IReadOnlyCollection<ExperimentalPropertyKind> requestedProperties) 
+        private PropertyRetrievalResult RetrieveProperties(ChemicalEntity entity, IReadOnlyCollection<ExperimentalPropertyKind> requestedProperties)
         {
             // Construct the property query that contains the ChemicalEntity and the requested property kinds
             PropertyQuery query = new PropertyQuery(entity, requestedProperties);
-                
+
             // Delegate property retrieval to CachedChemicalPropertyService.
             return chemicalPropertyService.GetProperties(query);
         }
