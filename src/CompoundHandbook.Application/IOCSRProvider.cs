@@ -39,14 +39,6 @@ namespace CompoundHandbook.Application
     // IOCSRProvider defines the application-level abstraction for a component capable of performing OCSR.
     public interface IOCSRProvider 
     {
-        /*
-        'Recognize' attempts to identify chemical structures from the supplied.
-        Parameter here is 'input', contains the binary image data and its content type
-        The return value will be 'StructureRecognitionResult', it describes whether recognition 
-        succeeded, contains any StructureRecognitionCandidate objects produced,
-        and contains messages associated with the recognition operation.
-        The interface intentionally does not specify which OCSR technology must perform the recognition.
-        */
-        StructureRecognitionResult Recognize(StructureImageInput input);
+        Task<StructureRecognitionResult> RecognizeAsync(StructureImageInput input, CancellationToken cancellationToken);
     }
 }
