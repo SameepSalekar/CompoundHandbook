@@ -78,7 +78,7 @@ namespace CompoundHandbook.Resolution
         This allows the Resolution system to use the already-parsed formula information rather
         than having to parse the original formula text again.
         */
-        public ChemicalFormula ParsedFormula { get; }
+        public ChemicalFormula? ParsedFormula { get; }
 
         /*
         Read-only property that stores a chemical identifier that has already been recognized
@@ -104,7 +104,7 @@ namespace CompoundHandbook.Resolution
         The supplied arguments are then assigned to their corresponding read-only properties
         of the ChemicalResolutionRequest object.
         */
-        public ChemicalResolutionRequest(string inputText, ChemicalInputKind inputKind, ChemicalFormula parsedFormula, ChemicalIdentifier recognizedIdentifier) 
+        public ChemicalResolutionRequest(string inputText, ChemicalInputKind inputKind, ChemicalFormula? parsedFormula, ChemicalIdentifier recognizedIdentifier) 
         {
             // Stores the supplied original chemical-input text in the InputText property.
             InputText = inputText;
