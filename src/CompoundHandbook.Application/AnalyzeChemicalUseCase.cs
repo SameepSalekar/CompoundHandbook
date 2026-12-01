@@ -1,116 +1,106 @@
-/*
-AnalyzeChemicalUseCase is the application-level coordinator for the Compound Handbook's
-complete chemical-analysis workflow.
-
-The individual subsystems of the Compound Handbook each perform specialized work
-
-ChemicalFormulaParser parses the chemical input.
-IChemicalFormulaValidator validates the resulting chemical formula.
-IChemicalEntityResolver attempts to resolve the chemical information to a ChemicalEntity.
-IChemicalEntityValidator validates the resolved chemical entity.
-IChemicalEntityClassifier determines the chemical classifications associated with the entity.
-IMolecularFormulaGenerator generates a molecular formula from a Molecule's MolecularGraph.
-IMolarMassCalculator calculates molar mass.
-IPercentCompositionCalculator calculates elemental percent composition.
-StructureGenerationService performs requested chemical structure-generation operations.
-CachedChemicalPropertyService retrieves requested experimental chemical properties.
-
-AnalyzeChemicalUseCase does not replace any of those specialized components.
-Instead, it coordinates them.
-This is an important application-layer responsibility.
-The application layer determines the ORDER in which domain operations and services
-must be useful to fulfuill a complete user request.
-
-Therfore, the workflow should be:
-AnalyzeChemicalRequest -> Parse chemical input -> Validate formula -> Resolve ChemicalEntity
--> Validate entity -> Classify entity -> Generate the molecular formula whenever applicable
--> Calculate molar mass -> Calculate percent composition -> Execute requested structure operations
--> Retrieve requested experimental properties -> AnalyzeChemicalRespone
-*/
 
 /*
-This class will provide the Execute method that is required by the IAnalyzeChemicalUseCase interface.
-This class uses constructor injection.
-Its required collaborators are received through constructor parameters and are stored in
-private readonly fields.
+AnalyzeChemicalUseCase coordinates the Compound Handbook chemical-analysis workflow.
 
-Most dependancies are represented by interfaces.
+The application separates formula-based analysis from compound-specific analysis.
 
-AnalyzeChemicalUseCase is basically depending on the contract rather than needing to know
-the implementation details of every subsystem.
-'Execute' coordinates those dependencies and then combines their results into an AnalyzeChemicalResponse.
+A chemical formula can be parsed, validated, and used to calculate molar mass
+and elemental percent composition without identifying a unique chemical entity.
+
+For example, C2H6O can represent more than one compound. Consequently,
+a molecular formula alone cannot establish a unique molecular structure.
+
+The workflow is:
+
+    Validate input
+    Parse chemical formula
+    Validate chemical formula
+    Calculate molar mass
+    Calculate elemental percent composition
+    Attempt chemical entity resolution
+    Validate and classify a resolved entity
+    Generate supported molecular structures
+    Retrieve requested experimental properties
+    Assemble AnalyzeChemicalResponse
+
+Failure to resolve a unique compound must not prevent valid formula-based
+calculations from being returned to the web interface.
 */
 
+using System;
 using System.Collections.Generic;
 using CompoundHandbook.Calculations;
 using CompoundHandbook.Classification;
+using CompoundHandbook.DataContracts;
 using CompoundHandbook.Domain;
 using CompoundHandbook.Parsing;
 using CompoundHandbook.Resolution;
 using CompoundHandbook.StructureGeneration;
 using CompoundHandbook.Validation;
-using CompoundHandbook.DataContracts;
 
 namespace CompoundHandbook.Application
 {
     /*
-    AnalyzeChemicalUseCase implements the application's complete chemical-analysis
-    operation.
-    It receives an AnalyzeChemicalRequest and coordinates the appropriate Compound
-    Handbook services to produce an AnalyzeChemicalResponse.
+    AnalyzeChemicalUseCase implements the application-level chemical-analysis
+    workflow.
+
+    It coordinates existing specialized services rather than reproducing
+    their chemical algorithms.
     */
-    public sealed class AnalyzeChemicalUseCase : IAnalyzeChemicalUseCase 
+    public sealed class AnalyzeChemicalUseCase : IAnalyzeChemicalUseCase
     {
-        // chemicalFormulaParser parses the caller's textual chemical input into the ChemicalFormula representation used by later stages.
+        // Parse textual chemical formulas.
         private readonly ChemicalFormulaParser chemicalFormulaParser;
 
-        // chemicalFormulaValidator validates the parsed ChemicalFormula.
+        // Validate parsed chemical formulas.
         private readonly IChemicalFormulaValidator chemicalFormulaValidator;
 
-        // chemicalEntityResolver resolves chemical information to a ChemicalEntity.
+        // Resolve chemical information to a chemical entity.
         private readonly IChemicalEntityResolver chemicalEntityResolver;
 
-        // chemicalEntityValidator validates the resolved ChemicalEntity.
+        // Validate resolved chemical entities.
         private readonly IChemicalEntityValidator chemicalEntityValidator;
 
-        // chemicalEntityClassifier determines the classifications that apply to the resolved chemical entity.
+        // Classify resolved chemical entities.
         private readonly IChemicalEntityClassifier chemicalEntityClassifier;
 
-        // molecularFormulaGenerator can generate a ChemicalFormula from a Molecule's MolecularGraph.
+        // Preserve access to molecular formula generation.
         private readonly IMolecularFormulaGenerator molecularFormulaGenerator;
 
-        // molarMassCalculator calculates the molar mass associated with a ChemicalFormula.
+        // Calculate molar mass from chemical formulas.
         private readonly IMolarMassCalculator molarMassCalculator;
 
-        // percentCompositionCalculator calculates the elemental percent composition associated with a ChemicalFormula.
+        // Calculate elemental percent composition.
         private readonly IPercentCompositionCalculator percentCompositionCalculator;
 
-        /*
-        structureGenerationService coordinates chemical structure generation.
-        The service receives a StructureGenerationRequest containing: ChemicalEntity + ChemicalOperation
-        */
+        // Coordinate molecular structure generation.
         private readonly StructureGenerationService structureGenerationService;
 
-        /*
-        chemicalPropertyService retrieves requested experimental chemical properties.
-        The cached service can use its configured caching behavior while presenting
-        property-retrieval functionality to this application use case.
-        */
+        // Retrieve experimental chemical properties.
         private readonly CachedChemicalPropertyService chemicalPropertyService;
+        private readonly ISelectChemicalCandidateUseCase selectCandidate;
 
         /*
-        The constructor receives all collaborators required by the chemical-analysis workflow.
-        Each dependency is assigned to the corresponding private readonly field. This is constructor 
-        injection (the use case does not construct these services internally). They are supplied to it 
-        when the AnalyzeChemicalUseCase object is created.
+        Construct the chemical-analysis use case using dependency injection.
+
+        The existing constructor dependencies are preserved so the
+        application's dependency-injection configuration remains compatible.
         */
-        public AnalyzeChemicalUseCase(ChemicalFormulaParser chemicalFormulaParser, 
-        IChemicalFormulaValidator chemicalFormulaValidator, IChemicalEntityResolver chemicalEntityResolver,
-        IChemicalEntityValidator chemicalEntityValidator, IChemicalEntityClassifier chemicalEntityClassifier,
-        IMolecularFormulaGenerator molecularFormulaGenerator, IMolarMassCalculator molarMassCalculator,
-        IPercentCompositionCalculator percentCompositionCalculator, StructureGenerationService structureGenerationService,
-        CachedChemicalPropertyService chemicalPropertyService) 
+        public AnalyzeChemicalUseCase(ChemicalFormulaParser chemicalFormulaParser, IChemicalFormulaValidator chemicalFormulaValidator, IChemicalEntityResolver chemicalEntityResolver, IChemicalEntityValidator chemicalEntityValidator, IChemicalEntityClassifier chemicalEntityClassifier, IMolecularFormulaGenerator molecularFormulaGenerator, IMolarMassCalculator molarMassCalculator, IPercentCompositionCalculator percentCompositionCalculator, StructureGenerationService structureGenerationService, CachedChemicalPropertyService chemicalPropertyService, ISelectChemicalCandidateUseCase selectCandidate)
         {
+            // Reject missing dependencies during construction.
+            ArgumentNullException.ThrowIfNull(chemicalFormulaParser);
+            ArgumentNullException.ThrowIfNull(chemicalFormulaValidator);
+            ArgumentNullException.ThrowIfNull(chemicalEntityResolver);
+            ArgumentNullException.ThrowIfNull(chemicalEntityValidator);
+            ArgumentNullException.ThrowIfNull(chemicalEntityClassifier);
+            ArgumentNullException.ThrowIfNull(molecularFormulaGenerator);
+            ArgumentNullException.ThrowIfNull(molarMassCalculator);
+            ArgumentNullException.ThrowIfNull(percentCompositionCalculator);
+            ArgumentNullException.ThrowIfNull(structureGenerationService);
+            ArgumentNullException.ThrowIfNull(chemicalPropertyService);
+
+            // Store the dependencies supplied by the application.
             this.chemicalFormulaParser = chemicalFormulaParser;
             this.chemicalFormulaValidator = chemicalFormulaValidator;
             this.chemicalEntityResolver = chemicalEntityResolver;
@@ -121,125 +111,214 @@ namespace CompoundHandbook.Application
             this.percentCompositionCalculator = percentCompositionCalculator;
             this.structureGenerationService = structureGenerationService;
             this.chemicalPropertyService = chemicalPropertyService;
+            this.selectCandidate = selectCandidate;
         }
 
         /*
-        Execute performs the complete application-level chemical-analysis workflow.
-        The supplied request determines the chemical input, how the input should be interpreted,
-        which chemical operations should be performed, and which experimental properties should be retrieved
-        The results are collected and returned inside one AnalyzeChemicalResponse.
+        Execute coordinates the complete chemical-analysis workflow.
+
+        Formula-based calculations are performed before entity resolution.
+
+        Compound-specific operations execute only when the resolver identifies
+        a unique chemical entity.
         */
         public AnalyzeChemicalResponse Execute(AnalyzeChemicalRequest request)
         {
-            /*
-            messages collects messages produced while the analysis pipeline executes.
-            List<string> is used internally because this method needs to add messages as processing proceeds.
-            The finished list can later be exposed through the IReadOnlyCollection<string> property of AnalyzeChemicalResponse.
-            */
-            List<string> messages = new();
+            // Verify that the caller supplied a request.
+            ArgumentNullException.ThrowIfNull(request);
 
-            /*
-            structures collects the result of each requested structure-generation operation.
-            One StructureGenerationResult is added for each requested ChemicalOperation.
-            */
-            List<StructureGenerationResult> structures = new();
+            // Collect diagnostic and validation messages.
+            List<string> messages = new List<string>();
 
-            // Parse the supplied chemical input
-            FormulaParseResult parseResult = chemicalFormulaParser.Parse(request.InputText);
-            if (!parseResult.Success)
+            // Collect molecular structure generation results.
+            List<StructureGenerationResult> structures = new List<StructureGenerationResult>();
+
+            // Reject empty chemical input.
+            if (string.IsNullOrWhiteSpace(request.InputText))
             {
-                throw new ArgumentException("The supplied chemical formula should not be parsed.");
+                throw new ArgumentException("Enter a chemical formula or identifier.");
             }
 
+            var identifierType = request.InputKind switch
+            {
+                ChemicalInputKind.Name => ChemicalIdentifierType.CommonName,
+                ChemicalInputKind.Smiles => ChemicalIdentifierType.Smiles,
+                ChemicalInputKind.InChI => ChemicalIdentifierType.InChI,
+                ChemicalInputKind.CatalogId => ChemicalIdentifierType.ExternalDatabaseId,
+                _ => (ChemicalIdentifierType?)null
+            };
+            if (identifierType is { } type)
+            {
+                var identifier = new ChemicalIdentifier(type, request.InputText);
+                var match = chemicalEntityResolver.Resolve(new(request.InputText, request.InputKind, null!, identifier));
+                if (match.ResolvedEntity is { } entity)
+                {
+                    return selectCandidate.Execute(new(entity.Id, request.RequestedOperations, request.RequestedProperties));
+                }
+
+                return new AnalyzeChemicalResponse(match, null, null, null, [], [], null, match.Messages);
+            }
+
+            if (request.InputKind != ChemicalInputKind.Formula)
+                throw new NotSupportedException("Choose a chemical formula or compound name.");
+
+            // Parse the chemical formula entered by the user.
+            FormulaParseResult parseResult = chemicalFormulaParser.Parse(request.InputText);
+
+            // Reject chemical formulas that could not be parsed.
+            if (!parseResult.Success || parseResult.Formula is null)
+            {
+                throw new ArgumentException(string.Join(" ", parseResult.Errors.Select(error => error.Message)));
+            }
+
+            // Preserve the successfully parsed chemical formula.
             ChemicalFormula formula = parseResult.Formula;
 
+            // Validate the parsed chemical formula.
             ValidationResult formulaValidation = chemicalFormulaValidator.Validate(formula);
 
-            // Copy the validation messages into the application-level messages list.
+            // Collect diagnostic messages from formula validation.
             AddValidationMessages(formulaValidation, messages);
 
-            // Resolve the ChemicalFormula to a ChemicalEntity.
-            // The resolution system determines which chemical entity corresponds to the supplied chemical information.
-            ChemicalResolutionRequest resolutionRequest = new ChemicalResolutionRequest(request.InputText, request.InputKind, formula, null!);
-            ChemicalEntityResolutionResult resolution = chemicalEntityResolver.Resolve(resolutionRequest);
-
-            // Obtain the resolved ChemicalEntity from the resolution result.
-            // The entity becomes the central domain object used by the remaining application workflow.
-            if (resolution.Status != ResolutionStatus.Resolved)
+            // Stop processing when formula validation fails.
+            if (!formulaValidation.IsValid)
             {
-                throw new InvalidOperationException("The chemical input could not be resolved to a unique chemical entity.");
-            }
-            ChemicalEntity entity = resolution.ResolvedEntity;
-
-            // Validate the resolved ChemicalEntity.
-            ValidationResult entityValidation = chemicalEntityValidator.Validate(entity);
-
-            // Add any entity-validation messages to the application-level message collection.
-            AddValidationMessages(entityValidation, messages);
-
-            // Classify the resolved ChemicalEntity.
-            ChemicalClassificationResult classification = chemicalEntityClassifier.Classify(entity);
-
-            // If the resolved ChemicalEntity is specifically a Molecule, regenerate its ChemicalFormula from its MolecularGraph.
-            // If entity refers to a Molecule, the same object becomes available through the local variable named molecule.
-            if (entity is Molecule molecule)
-            {
-                // molecule.Graph provides the MolecularGraph associated with the Molecule.
-                // The molecularFormulaGenerator uses that graph to generate the corresponding ChemicalFormula.
-                formula = molecularFormulaGenerator.Generate(molecule.Graph);
+                throw new ArgumentException("The chemical formula is invalid: " + string.Join("; ", messages));
             }
 
-            // Other calculations and requested operations go here.
-            // This return must be reachable for every successful execution path.
+            /*
+            Calculate molar mass directly from the validated formula.
 
-            // Calculate molar mass using the current ChemicalFormula.
+            This calculation does not require successful chemical entity
+            resolution or a molecular structure.
+            */
             CalculationResult molarMass = molarMassCalculator.Calculate(formula);
 
-            // Calculate elemental percent composition using the same ChemicalFormula.
+            /*
+            Calculate elemental percent composition from the same formula.
+
+            These calculations remain available even when the compound
+            cannot be uniquely identified.
+            */
             IReadOnlyCollection<ElementPercentComposition> percentComposition = percentCompositionCalculator.Calculate(formula);
 
-            // Perform each chemical operation requested by the caller.
-            foreach (ChemicalOperation operation in request.RequestedOperations)
+            /*
+            Construct a chemical entity resolution request.
+
+            The resolver may return a resolved, ambiguous, or unsuccessful
+            result without invalidating the formula-based calculations.
+            */
+            ChemicalResolutionRequest resolutionRequest = new ChemicalResolutionRequest(request.InputText, request.InputKind, formula, null!);
+
+            // Attempt to identify a unique chemical entity.
+            ChemicalEntityResolutionResult resolution = chemicalEntityResolver.Resolve(resolutionRequest);
+
+            /*
+            Initialize optional compound-specific results.
+
+            These values remain unavailable when the formula cannot be
+            associated with a unique chemical entity.
+
+            The existing response constructor accepts these arguments.
+            Its nullable annotations should eventually reflect that
+            classification and property results may be absent.
+            */
+            ChemicalClassificationResult classification = null!;
+            PropertyRetrievalResult properties = null!;
+
+            // Continue with compound-specific analysis only when a unique chemical entity has been identified.
+            if (resolution.Status == ResolutionStatus.Resolved && resolution.ResolvedEntity is not null)
             {
-                // Create a StructureGenerationRequest for the current operation.
-                // The request contains entity (to process ChemicalEntity) and operation (to perform ChemicalOperation)
-                StructureGenerationRequest structureRequest = new StructureGenerationRequest(entity, operation);
+                // Obtain the resolved chemical entity.
+                ChemicalEntity entity = resolution.ResolvedEntity;
 
-                // Ask StructureGenerationService to perform the requested operation.
-                // The service returns a StructureGenerationResult describing the outcome.
-                StructureGenerationResult structureResult = structureGenerationService.Generate(structureRequest);
+                if (entity is not Molecule || entity is Molecule { Graph.Atoms.Count: 0 })
+                {
+                    return selectCandidate.Execute(new(entity.Id, request.RequestedOperations, request.RequestedProperties));
+                }
 
-                // Add the result to the collection that will eventually be placed inside AnalyzeChemicalResponse.
-                structures.Add(structureResult);
+                // Validate the resolved entity.
+                ValidationResult entityValidation = chemicalEntityValidator.Validate(entity);
+
+                // Collect entity-validation diagnostic messages.
+                AddValidationMessages(entityValidation, messages);
+
+                /*
+                Classify the chemical entity.
+
+                Classification is based on the resolved entity rather
+                than an unsupported assumption about its molecular structure.
+                */
+                if (!entityValidation.IsValid)
+                    return new AnalyzeChemicalResponse(resolution, null, formula, molarMass, percentComposition, structures, null, messages);
+
+                classification = chemicalEntityClassifier.Classify(entity);
+
+                /*
+                Preserve the original parsed formula.
+
+                A formula generated from an incomplete molecular graph
+                must not replace the validated input formula.
+                */
+
+                // Execute each requested structure-generation operation.
+                foreach (ChemicalOperation operation in request.RequestedOperations)
+                {
+                    // Construct the structure-generation request.
+                    StructureGenerationRequest structureRequest = new StructureGenerationRequest(entity, operation);
+
+                    // Execute the selected structure-generation operation.
+                    StructureGenerationResult structureResult = structureGenerationService.Generate(structureRequest);
+
+                    // Store the resulting structure information.
+                    structures.Add(structureResult);
+                }
+
+                /*
+                Retrieve experimental properties only when requested.
+
+                An empty requested-property collection should not
+                trigger an unnecessary property retrieval.
+                */
+                if (request.RequestedProperties.Count > 0)
+                {
+                    // Construct the experimental property query.
+                    PropertyQuery propertyQuery = new PropertyQuery(entity, request.RequestedProperties);
+
+                    // Retrieve properties using the configured property service.
+                    properties = chemicalPropertyService.GetProperties(propertyQuery);
+                }
+            }
+            else
+            {
+                /*
+                Explain why compound-specific results are unavailable.
+
+                Formula calculations remain valid despite unsuccessful
+                chemical entity resolution.
+                */
+                messages.Add("No unique compound record was identified. Formula-based calculations are available. Structure generation, classification, and experimental properties require a verified chemical entity.");
             }
 
-            // Create a query containing the chemical entity and requested properties.
-            PropertyQuery propertyQuery = new PropertyQuery(entity, request.RequestedProperties);
+            /*
+            Assemble the complete chemical-analysis response.
 
-            // Retrieve the requested experimental chemical properties.
-            PropertyRetrievalResult properties = chemicalPropertyService.GetProperties(propertyQuery);
-
-            // Combine all results produced by the chemical-analysis workflow into a single application-level response object.
+            The response contains the resolution result, optional
+            compound-specific information, formula calculations,
+            structure results, and diagnostic messages.
+            */
             return new AnalyzeChemicalResponse(resolution, classification, formula, molarMass, percentComposition, structures, properties, messages);
-
-
         }
 
-        /*
-        AddValidationMessages is a private helper method.
-        This method is an implementation detail of AnalyzeChemicalUseCase.
-        The method does not need access to a particular AnalyzeChemicalUseCase object's instance fields.
-        Its responsibility is to copy the textual messages contained in the ValidationResult into the application-level message collection.
-        */
+
+        // Copy validation issue messages into the application-level diagnostic message collection.
         private static void AddValidationMessages(ValidationResult validationResult, ICollection<string> messages)
         {
-            // Iterate through every ValidationIssue contained in the validation result.
+            // Copy each human-readable validation message.
             foreach (ValidationIssue issue in validationResult.Issues)
             {
-                // Add the human-readable validation message to the application-level message collection.
                 messages.Add(issue.Message);
             }
         }
-
     }
 }
