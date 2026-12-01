@@ -1,0 +1,324 @@
+@page
+@model CompoundHandbookModel
+@using System.Text
+@using System.Globalization
+@using System.Text.RegularExpressions
+@using CompoundHandbook.StructureGeneration
+@using CompoundHandbook.Classification
+
+@functions {
+    private static readonly string[] CompositionColors =
+    [
+        "#2859a3", "#b34f21", "#28734d", "#963c72", "#6851a4", "#a16d0c",
+        "#087888", "#a23a41", "#566d22", "#514c46", "#455773", "#78441f"
+    ];
+
+    private static string SvgNumber(double value)
+    {
+        return value.ToString("0.########", CultureInfo.InvariantCulture);
+    }
+
+    private static string Label(object value) =>
+        Regex.Replace(value.ToString() ?? "", "(?<=[a-z])(?=[A-Z])", " ");
+
+    private static string StructureTitle(int index) => index switch
+    {
+        0 => "Lewis structure",
+        1 => "Condensed structure",
+        _ => "Skeletal structure"
+    };
+}
+
+@{
+    var result = Model.ViewModel.Result;
+    var entity = result?.Resolution.ResolvedEntity;
+    var candidates = result?.Resolution.Candidates;
+    var structures = result?.Structures.ToArray();
+    var messages = (result?.Messages ?? Array.Empty<string>()).Concat(result?.Properties?.Messages ?? Array.Empty<string>()).Distinct().ToArray();
+}
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Compound Handbook</title>
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+</head>
+<body>
+<main class="handbook">
+    <header class="input-area">
+        <h1>Compound Handbook</h1>
+        <form method="post" class="analysis-form">
+            <label asp-for="ViewModel.InputText">Chemical input</label>
+            <div class="input-row">
+                <input asp-for="ViewModel.InputText" placeholder="C6H12O6" maxlength="256"
+                       required autocomplete="off" spellcheck="false" aria-describedby="chemical-help chemical-error" />
+                <button type="submit">Analyze</button>
+            </div>
+            <div class="input-options">
+                <label asp-for="ViewModel.InputKind">Input type</label>
+                <select asp-for="ViewModel.InputKind">
+                    <option value="0">Formula</option>
+                    <option value="1">Compound name</option>
+                    <option value="3">SMILES (exact catalog value)</option>
+                    <option value="4">InChI</option>
+                    <option value="5">Catalog ID</option>
+                </select>
+            </div>
+            <p id="chemical-help" class="hint">Enter a formula such as C6H12O6 or Ca(OH)2. Name lookup uses the local catalog.</p>
+            <span id="chemical-error" asp-validation-for="ViewModel.InputText" class="error" role="alert"></span>
+        </form>
+        <details class="image-panel" open="@(Model.ShowImagePanel ? "open" : null)">
+            <summary>Analyze a structure image</summary>
+            <form method="post" asp-page-handler="RecognizeImage" enctype="multipart/form-data">
+                <label for="structureImage">Structure diagram</label>
+                <div class="upload-row">
+                    <input type="file" name="structureImage" id="structureImage" required accept="image/png,image/jpeg" aria-describedby="image-help" />
+                    <button type="submit">Recognize</button>
+                </div>
+                <p id="image-help" class="hint">PNG or JPEG, up to 2 MB. Use a clear image of a single structure.</p>
+            </form>
+            @if (Model.ImageMessage is { } imageMessage)
+            {
+                <p class="detail" role="status">@imageMessage</p>
+            }
+            @if (Model.ImageCandidates.Count > 0)
+            {
+                <p class="value">Review the recognized structure</p>
+                <ul class="candidates">
+                @foreach (var (candidate, token, preview) in Model.ImageCandidates)
+                {
+                    <li>
+                        <form method="post" asp-page-handler="ConfirmImage">
+                            <p>@candidate.Molecule.DisplayName · @candidate.Formula</p>
+                            @if (preview is not null)
+                            {
+                                <img class="diagram recognition-preview" src="@preview" alt="Recognized structure preview" />
+                            }
+                            <code>@candidate.Smiles</code>
+                            <input type="hidden" name="reviewToken" value="@token" />
+                            <button type="submit">Confirm and analyze</button>
+                        </form>
+                    </li>
+                }
+                </ul>
+            }
+        </details>
+    </header>
+
+    <section class="workspace" aria-label="Chemical analysis">
+        <article class="result-card">
+            <h2>Identity</h2>
+            @if (entity is not null)
+            {
+                <p class="value">@entity.DisplayName</p>
+                @if (Uri.TryCreate(entity.SourceReference, UriKind.Absolute, out var entitySource) && entitySource.Scheme == "https")
+                {
+                    <p class="detail"><a href="@entitySource.AbsoluteUri">Catalog source</a></p>
+                }
+                @if (Regex.IsMatch(entity.Id, "^CHEBI:[0-9]+$"))
+                {
+                    <p class="detail"><a href="https://www.ebi.ac.uk/chebi/searchId.do?chebiId=@entity.Id">@entity.Id</a></p>
+                }
+            }
+            else if (candidates is { Count: > 0 })
+            {
+                <p class="value">Choose a compound</p>
+                <form method="post" asp-page-handler="SelectCandidate">
+                    <input type="hidden" asp-for="ViewModel.InputText" />
+                    <input type="hidden" asp-for="ViewModel.InputKind" />
+                    <ul class="candidates catalog-candidates">
+                    @foreach (var candidate in candidates)
+                    {
+                        <li>
+                            <button type="submit" name="candidateId" value="@candidate.Entity.Id">@candidate.Entity.DisplayName</button>
+                            @foreach (var identifier in candidate.Entity.Identifiers.Where(id => id.Type is ChemicalIdentifierType.Formula or ChemicalIdentifierType.Smiles))
+                            {
+                                <small>@identifier.Value</small>
+                            }
+                        </li>
+                    }
+                    </ul>
+                </form>
+            }
+            else
+            {
+                <p class="value">@(result is null ? "Candidate identification" : "No compound record found")</p>
+            }
+            @if (result?.Formula is { } formula)
+            {
+                <p class="detail">@(formula.Kind switch
+                {
+                    FormulaKind.FormulaUnit => "Formula unit · ",
+                    FormulaKind.RepeatUnit => "Repeat unit · ",
+                    _ => ""
+                })@formula.OriginalText</p>
+            }
+        </article>
+
+        <article class="result-card">
+            <h2>@(result?.Formula?.Kind == FormulaKind.RepeatUnit ? "Molar mass per repeat unit" : "Molar mass")</h2>
+            @if (result?.MolarMass is { Success: true } mass)
+            {
+                <p class="value">@mass.Quantity.Value.ToString("0.000") @mass.Quantity.Unit</p>
+            }
+            else
+            {
+                <p class="value">@(result is null ? "Mass per mole" : "Unavailable")</p>
+            }
+        </article>
+
+        <article class="result-card">
+            <h2>Composition</h2>
+            @if (result?.PercentComposition is { Count: > 0 } composition)
+            {
+                var rows = composition.ToArray();
+                var total = rows.Sum(row => row.MassPercent);
+                double offset = 0;
+                <div class="composition-layout">
+                    <svg class="composition-pie" viewBox="0 0 120 120" aria-hidden="true">
+                        @for (int i = 0; i < rows.Length; i++)
+                        {
+                            var fraction = 100 * rows[i].MassPercent / total;
+                            var color = CompositionColors[i % CompositionColors.Length];
+                            if (rows.Length == 1)
+                            {
+                                <circle cx="60" cy="60" r="56" fill="@color" />
+                            }
+                            else if (fraction > 0)
+                            {
+                                <circle cx="60" cy="60" r="28" pathLength="100" fill="none"
+                                        stroke="@color" stroke-width="56" transform="rotate(-90 60 60)"
+                                        stroke-dasharray="@($"{SvgNumber(fraction)} 100")"
+                                        stroke-dashoffset="@SvgNumber(-offset)" />
+                            }
+                            offset += fraction;
+                        }
+                    </svg>
+                    <table aria-label="Elemental mass composition">
+                        <thead><tr><th scope="col">Element</th><th scope="col">Mass %</th></tr></thead>
+                        <tbody>
+                        @for (int i = 0; i < rows.Length; i++)
+                        {
+                            var row = rows[i];
+                            <tr>
+                                <td>
+                                    <svg class="composition-swatch" viewBox="0 0 12 12" aria-hidden="true">
+                                        <rect width="12" height="12" rx="2" fill="@CompositionColors[i % CompositionColors.Length]" />
+                                    </svg>
+                                    @row.Element.Name (@row.Element.Symbol)
+                                </td>
+                                <td>@row.MassPercent.ToString("0.00")%</td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table>
+                </div>
+            }
+            else
+            {
+                <p class="value">Elemental mass percentages</p>
+            }
+        </article>
+
+        <article class="result-card">
+            <h2>Classification</h2>
+            @{ var classification = result?.Classification; }
+            <p class="value">@(classification is null ? "Requires a verified compound" : Label(classification.EntityType))</p>
+            <ul aria-label="Chemical categories">
+                @foreach (var category in Enum.GetValues<ChemicalCategory>())
+                {
+                    var detected = classification?.Categories.Contains(category) == true;
+                    <li>
+                        @if (detected)
+                        {
+                            <strong>@Label(category) — Detected</strong>
+                        }
+                        else
+                        {
+                            <span>@Label(category) — @(classification is null ? "Awaiting classification" : "Not assigned")</span>
+                        }
+                    </li>
+                }
+            </ul>
+        </article>
+
+        @for (var index = 0; index < 3; index++)
+        {
+            var structure = structures?.ElementAtOrDefault(index);
+            var title = StructureTitle(index);
+            <article class="result-card">
+                <h2>@title</h2>
+                @switch (structure?.Representation)
+                {
+                    case TextStructureRepresentation text:
+                        <p class="value notation">@text.Text</p>
+                        break;
+                    case SvgStructureGeneration diagram:
+                        var source = "data:image/svg+xml;base64," + Convert.ToBase64String(Encoding.UTF8.GetBytes(diagram.Svg));
+                        <img class="diagram" src="@source" alt="@title" />
+                        break;
+                    default:
+                        var description = index switch
+                        {
+                            0 => "Electron and bond representation",
+                            1 => "Connectivity notation",
+                            _ => "2D molecular diagram"
+                        };
+                        <p class="value">@(result is null ? description : structure?.Status == StructureGenerationStatus.NotApplicable ? "Not applicable" : "Unavailable")</p>
+                        @if (structure?.Messages is { Count: > 0 } diagnostics)
+                        {
+                            <p class="detail">@string.Join(" ", diagnostics)</p>
+                        }
+                        break;
+                }
+            </article>
+        }
+
+        <article class="result-card">
+            <h2>Properties</h2>
+            @if (result?.Properties?.Properties is { Count: > 0 } properties)
+            {
+                <div class="properties-scroll" tabindex="0" role="region" aria-label="Experimental measurements">
+                <dl>
+                @foreach (var property in properties)
+                {
+                    <dt>@Label(property.Kind)</dt>
+                    <dd>
+                        @property.Value.Value.ToString("G") @property.Value.Unit
+                        <small>@property.Conditions?.Description</small>
+                        <small>
+                            @if (Uri.TryCreate(property.Source?.Reference, UriKind.Absolute, out var reference) && reference.Scheme == "https")
+                            {
+                                <a href="@reference.AbsoluteUri">@property.Source?.ProviderName</a>
+                            }
+                            else
+                            {
+                                @property.Source?.ProviderName @property.Source?.Reference
+                            }
+                        </small>
+                    </dd>
+                }
+                </dl>
+                </div>
+            }
+            else
+            {
+                <p class="value">@(result is null ? "Sourced experimental values" : "No experimental values available")</p>
+            }
+        </article>
+    </section>
+
+    @if (messages.Length > 0)
+    {
+        <ul class="messages" aria-label="Analysis notes">
+            @foreach (var message in messages)
+            {
+                <li>@message</li>
+            }
+        </ul>
+    }
+</main>
+</body>
+</html>
