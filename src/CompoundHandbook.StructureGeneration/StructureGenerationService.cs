@@ -159,12 +159,7 @@ namespace CompoundHandbook.StructureGeneration
         Therefore, the constructor can receive any concrete object that implements the
         corresponding interface.
         */
-        public StructureGenerationService(
-            ILewisStructureGenerator lewisStructureGenerator,
-            ICondensedStructureGenerator condensedStructureGenerator,
-            ISkeletalStructureGenerator skeletalStructureGenerator,
-            IMolecularGraphValidator molecularGraphValidator,
-            IValidationDecisionPolicy validationDecisionPolicy)
+        public StructureGenerationService(ILewisStructureGenerator lewisStructureGenerator, ICondensedStructureGenerator condensedStructureGenerator, ISkeletalStructureGenerator skeletalStructureGenerator, IMolecularGraphValidator molecularGraphValidator, IValidationDecisionPolicy validationDecisionPolicy)
         {
             /*
             Stores the supplied Lewis-structure generator in the corresponding
@@ -239,10 +234,7 @@ namespace CompoundHandbook.StructureGeneration
                 The status is NotApplicable because the operation does not apply to the
                 supplied ChemicalEntity in the current workflow.
                 */
-                return new StructureGenerationResult(
-                    StructureGenerationStatus.NotApplicable,
-                    null,
-                    new List<string>
+                return new StructureGenerationResult(StructureGenerationStatus.NotApplicable, null, new List<string>
                     {
                         "The requested structure-generation operation is not applicable to this chemical entity."
                     });
@@ -260,8 +252,7 @@ namespace CompoundHandbook.StructureGeneration
             That result describes the validation findings associated with the molecular
             graph.
             */
-            ValidationResult validationResult =
-                molecularGraphValidator.Validate(molecule.Graph);
+            ValidationResult validationResult = molecularGraphValidator.Validate(molecule.Graph);
 
 
             /*
@@ -290,8 +281,7 @@ namespace CompoundHandbook.StructureGeneration
 
             ValidationDecision: "Given those problems and this requested operation, should we continue?"
             */
-            ValidationDecision validationDecision =
-                validationDecisionPolicy.Decide(validationResult, operation);
+            ValidationDecision validationDecision = validationDecisionPolicy.Decide(validationResult, operation);
 
 
             /*
@@ -304,10 +294,7 @@ namespace CompoundHandbook.StructureGeneration
             */
             if (validationDecision.Kind == ValidationDecisionKind.StopInvalid)
             {
-                return new StructureGenerationResult(
-                    StructureGenerationStatus.InvalidStructure,
-                    null,
-                    validationDecision.Messages);
+                return new StructureGenerationResult(StructureGenerationStatus.InvalidStructure, null, validationDecision.Messages);
             }
 
 
@@ -326,10 +313,7 @@ namespace CompoundHandbook.StructureGeneration
             */
             if (validationDecision.Kind == ValidationDecisionKind.StopUnsupported)
             {
-                return new StructureGenerationResult(
-                    StructureGenerationStatus.Unsupported,
-                    null,
-                    validationDecision.Messages);
+                return new StructureGenerationResult(StructureGenerationStatus.Unsupported, null, validationDecision.Messages);
             }
 
 
@@ -387,33 +371,37 @@ namespace CompoundHandbook.StructureGeneration
                     */
                     case ChemicalOperation.GenerateLewisStructure:
                     {
-                        /*
-                        Calls the Lewis-structure generator using the Molecule's
-                        MolecularGraph.
-                        */
-                        LewisStructureModel lewisModel =
-                            lewisStructureGenerator.Generate(molecule.Graph);
-
-
-                        /*
-                        The local variable above intentionally preserves the generated
-                        LewisStructureModel.
-
-                        However, because LewisStructureModel is not a
-                        ChemicalStructureRepresentation, it cannot currently be supplied
-                        as the Representation argument.
-
-                        Therefore, the current implementation reports this final-output
-                        step as unsupported rather than performing an invalid type
-                        conversion.
-                        */
-                        return new StructureGenerationResult(
-                            StructureGenerationStatus.Unsupported,
-                            null,
-                            new List<string>
+                        var model = lewisStructureGenerator.Generate(molecule.Graph);
+                        var lonePairs = new Dictionary<int, int>();
+                        foreach (var atom in model.Graph.Atoms)
+                        {
+                            var valence = atom.Element.Symbol switch
                             {
-                                "The Lewis structure model was generated, but conversion to a final ChemicalStructureRepresentation is not currently implemented."
-                            });
+                                "H" => 1,
+                                "B" => 3,
+                                "C" or "Si" => 4,
+                                "N" or "P" => 5,
+                                "O" or "S" => 6,
+                                "F" or "Cl" or "Br" or "I" => 7,
+                                _ => -1
+                            };
+                            var orders = model.Graph.GetBondsForAtom(atom.Id).Select(bond => bond.Order switch
+                            {
+                                BondOrder.Single => 1,
+                                BondOrder.Double => 2,
+                                BondOrder.Triple => 3,
+                                _ => -1
+                            }).ToArray();
+                            var electrons = valence - (long)atom.FormalCharge - orders.Sum();
+                            var shell = electrons + 2L * orders.Sum();
+                            if (valence < 0 || orders.Contains(-1) || electrons < 0 || electrons % 2 != 0 || shell > (atom.Element.Symbol == "H" ? 2 : 8))
+                            {
+                                return new(StructureGenerationStatus.Unsupported, null, ["The graph is outside the supported closed-shell Lewis structures."]);
+                            }
+                            lonePairs.Add(atom.Id, (int)(electrons / 2));
+                        }
+
+                        return new(StructureGenerationStatus.Generated, SkeletalSvgRenderer.RenderGraph(model.Graph, model.Layout, lonePairs), ["Displays the bond orders and formal charges in the catalog graph. Resonance forms are not enumerated."]);
                     }
 
 
@@ -441,8 +429,7 @@ namespace CompoundHandbook.StructureGeneration
                         Calls the condensed-structure generator using the molecule's
                         MolecularGraph.
                         */
-                        TextStructureRepresentation representation =
-                            condensedStructureGenerator.Generate(molecule.Graph);
+                        TextStructureRepresentation representation = condensedStructureGenerator.Generate(molecule.Graph);
 
 
                         /*
@@ -452,10 +439,7 @@ namespace CompoundHandbook.StructureGeneration
                         Representation: The generated TextStructureRepresentation.
                         Messages: Messages supplied by the validation-decision process.
                         */
-                        return new StructureGenerationResult(
-                            StructureGenerationStatus.Generated,
-                            representation,
-                            validationDecision.Messages);
+                        return new StructureGenerationResult(StructureGenerationStatus.Generated, representation, validationDecision.Messages);
                     }
 
 
@@ -474,17 +458,13 @@ namespace CompoundHandbook.StructureGeneration
                         Calls the skeletal-structure generator using the molecule's
                         MolecularGraph.
                         */
-                        ChemicalStructureRepresentation representation =
-                            skeletalStructureGenerator.Generate(molecule.Graph);
+                        ChemicalStructureRepresentation representation = skeletalStructureGenerator.Generate(molecule.Graph);
 
 
                         /*
                         Returns the successfully generated skeletal representation.
                         */
-                        return new StructureGenerationResult(
-                            StructureGenerationStatus.Generated,
-                            representation,
-                            validationDecision.Messages);
+                        return new StructureGenerationResult(StructureGenerationStatus.Generated, representation, validationDecision.Messages);
                     }
 
 
@@ -500,14 +480,15 @@ namespace CompoundHandbook.StructureGeneration
                     attempting an unrelated operation.
                     */
                     default:
-                        return new StructureGenerationResult(
-                            StructureGenerationStatus.Unsupported,
-                            null,
-                            new List<string>
+                        return new StructureGenerationResult(StructureGenerationStatus.Unsupported, null, new List<string>
                             {
                                 "The requested chemical operation is not supported by StructureGenerationService."
                             });
                 }
+            }
+            catch (NotSupportedException error)
+            {
+                return new(StructureGenerationStatus.Unsupported, null, [error.Message]);
             }
             catch (Exception exception)
             {
@@ -526,13 +507,10 @@ namespace CompoundHandbook.StructureGeneration
                 current design converts it into a StructureGenerationResult whose status
                 is Failed.
                 */
-                return new StructureGenerationResult(
-                    StructureGenerationStatus.Failed,
-                    null,
-                    new List<string>
-                    {
-                        exception.Message
-                    });
+                return new StructureGenerationResult(StructureGenerationStatus.Failed,null, new List<string>
+                {
+                    exception.Message
+                });
             }
         }
     }
