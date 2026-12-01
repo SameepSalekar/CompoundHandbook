@@ -42,9 +42,9 @@ a MolecularGraph.
 
 using CompoundHandbook.Domain;
 
-namespace CompoundHandbook.Calculations 
-{    
-    public class MolecularFormulaGenerator : IMolecularFormulaGenerator 
+namespace CompoundHandbook.Calculations
+{
+    public class MolecularFormulaGenerator : IMolecularFormulaGenerator
     {
         /*
         The following Generate() method generates a ChemicalFormula from the
@@ -53,7 +53,7 @@ namespace CompoundHandbook.Calculations
         MolecularGraph is the datatype of the graph parameter.
 
         ChemicalFormula is the return datatype of the method.
-        
+
         The following method performs three major operations:
         (i)   Groups the atoms according to their chemical element.
         (ii)  Converts those groups into ElementCount objects containing each Element and the number of atoms belonging to that Element.
@@ -86,8 +86,9 @@ namespace CompoundHandbook.Calculations
             is a lambda expression (compact way of describing a function)
             'atom' means each Atom being examined from graph.Atoms and '=>' means produces
             The whole expression says: "For each atom, use the AtomicNumber of its Element as the grouping key."
-            */            
-            var elementGroups = graph.Atoms.GroupBy(atom => atom.Element.AtomicNumber);
+            */
+            var hasCarbon = graph.Atoms.Any(atom => atom.Element.Symbol == "C");
+            var elementGroups = graph.Atoms.GroupBy(atom => atom.Element.AtomicNumber).OrderBy(group => hasCarbon ? group.First().Element.Symbol switch { "C" => 0, "H" => 1, _ => 2 } : 2).ThenBy(group => group.First().Element.Symbol, StringComparer.Ordinal);
 
             /*
             The following statement transforms each element group into an
@@ -105,7 +106,7 @@ namespace CompoundHandbook.Calculations
 
             In this case, each 'group' is transformed into a new
             ElementCount object.
-            
+
             group => new ElementCount(...) means "For each group, create a new ElementCount object."
 
             group.First() uses the LINQ method, First(), in order to retrieve the first Atom contained
@@ -145,8 +146,14 @@ namespace CompoundHandbook.Calculations
             into its textual string representation.
 
             string.Concat() joins all of these pieces together.
-            */            
+            */
             string formulaText = string.Concat(elementCounts.Select(elementCount => elementCount.Element.Symbol + (elementCount.Count == 1 ? string.Empty : elementCount.Count.ToString())));
+
+            var charge = graph.Atoms.Sum(atom => atom.FormalCharge);
+            if (charge != 0)
+            {
+                formulaText += "^" + Math.Abs((long)charge) + (charge > 0 ? "+" : "-");
+            }
 
             /*
             The following statement creates and returns the completed
@@ -154,16 +161,16 @@ namespace CompoundHandbook.Calculations
 
             The 'new' keyword creates a new instance of the ChemicalFormula class.
 
-            Three arguments are supplied to the ChemicalFormula constructor:
-            (i)   formulaText: The textual molecular formula generated above
-            (ii)  FormulaKind.Molecular: FormulaKind is an enum used to describe what type of chemical formula is being represented.
-            (iii) elementCounts: The array of ElementCount objects describing which Elements are present and how many atoms of each Element occur in the graph.
+            Four arguments are supplied to the ChemicalFormula constructor:
+            (i)   formulaText: The textual molecular formula generated above.
+            (ii)  FormulaKind.Molecular: The kind of formula being represented.
+            (iii) elementCounts: The elements and their atom counts.
+            (iv)  charge: The sum of the formal charges of all atoms in the graph.
 
-            The 'return' keyword sends the newly created ChemicalFormula object back to the code that called Generate().
-            Therefore, the returned ChemicalFormula contains both the generated
-            formula text and the underlying element-count information.           
+            The 'return' keyword sends the completed ChemicalFormula object
+            back to the code that called Generate().
             */
-            return new ChemicalFormula(formulaText, FormulaKind.Molecular, elementCounts);
+            return new ChemicalFormula(formulaText, FormulaKind.Molecular, elementCounts, charge);
         }
     }
 }
