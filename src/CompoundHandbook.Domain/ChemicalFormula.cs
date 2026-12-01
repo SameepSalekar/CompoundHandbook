@@ -43,6 +43,7 @@ namespace CompoundHandbook.Domain
         FormulaKind enumeration.
         */
         public FormulaKind Kind { get; }
+        public int Charge { get; }
 
         /*
         Read-only property that stores the collection of ElementCount objects associated
@@ -62,13 +63,14 @@ namespace CompoundHandbook.Domain
         The constructor will recieve the provided parameters, that are then assigned to
         their corresponding properties of this object
         */
-        public ChemicalFormula (string originalText, FormulaKind kind, IReadOnlyCollection<ElementCount> elementCounts) 
+        public ChemicalFormula (string originalText, FormulaKind kind, IReadOnlyCollection<ElementCount> elementCounts, int charge = 0) 
         {
             // Stores the supplied original chemical-formula text in the OriginalText property.
             OriginalText = originalText;
 
             // Stores the supplied FormulaKind value in the Kind property.
             Kind = kind;
+            Charge = charge;
 
             // Stores the supplied collection of ElementCount objects in the ElementCounts property.
             ElementCounts = elementCounts;
