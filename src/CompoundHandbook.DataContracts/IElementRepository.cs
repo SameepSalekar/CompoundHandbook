@@ -79,37 +79,72 @@ namespace CompoundHandbook.DataContracts
     */
     public interface IElementRepository
     {
-        /* 
+        /*
+        The following method is used to find an Element using its atomic number.
+
+        The atomic number represents the number of protons present inside the nucleus
+        of an atom and uniquely identifies a chemical element.
+ 
         The following method is used to find an Element using its atomic number
         The return datatype is Element.
-        Therefore, when this method is called with an atomic number, the repository is expected
-        to return the corresponding Element object.
-        This interface only declares the operation.The actual process used to search for and 
+
+        Therefore, when this method is called with an atomic number, the repository
+        can return either:
+
+        (i)  The corresponding Element object if a matching element is found.
+        (ii) null if no corresponding Element object is found.
+
+        This interface only declares the operation. The actual process used to search for and 
         retrieve the Element will be defined by the class that implements IElementRepository.
         */
-        Element FindByAtomicNumber (int atomicNumber);
+        Element? FindByAtomicNumber (int atomicNumber);
 
         /*
         The following method is used to find an Element using its chemical symbol.
-        The return datatype is Element.
-        Therefore, when this method is called with a chemical symbol, the repository is expected
-        to return the corresponding Element object.
+        A chemical symbol is a standardized abbreviation used to represent a chemical element.
+        The return datatype is Element?.
+        The '?' following Element indicates that the method has a nullable reference
+        return type.
+
+        Therefore, when this method is called with a chemical symbol, the repository
+        can return either:
+        (i)  The corresponding Element object if a matching element is found.
+        (ii) null if no corresponding Element object is found.
+
+        The interface does not specify whether the supplied chemical symbol should
+        be normalized before performing the search or whether the search should
+        be case-sensitive.
+
         This interface only declares the operation. The actual process used to search for and
         retrieve the Element will be defined by the class that implements IElementRepository.
         */
-        Element FindBySymbol (string symbol);
+        Element? FindBySymbol (string symbol);
 
         /*
         The following method is used to retrieve all of the Element objects available through
         the repository.
+
         The return datatype is IReadOnlyCollection<Element>.
 
-        IReadOnlyCollection is a .NET generic interface that represents a collection whose
+        IReadOnlyCollection<T> is a .NET generic interface that represents a collection whose
         elements can be accessed but cannot be added or removed through this interface.
 
         Element is the datatype of the objects contained inside this collection.
         Therefore, IReadOnlyCollection<Element> represents a read-only collection of
         Element objects.
+
+        IReadOnlyCollection<T> also provides a Count property that can be used to
+        determine the number of objects contained inside the collection.
+
+        However, IReadOnlyCollection does not necessarily mean that the underlying
+        collection itself is immutable.
+
+        If the underlying collection is mutable, its contents may still be modified
+        through another reference that provides access to its modification operations.
+
+        The GetAll method retrieves all Element objects available through the repository.
+        It does not necessarily guarantee that the repository contains all 118 currently
+        recognized chemical elements.
 
         This interface only declares the operation. The actual process used to retrieve the
         collection of Element objects will be defined by the class that implements
