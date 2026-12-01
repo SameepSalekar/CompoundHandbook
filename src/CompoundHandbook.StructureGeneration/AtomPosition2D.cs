@@ -74,14 +74,11 @@ namespace CompoundHandbook.StructureGeneration
         Read-only property that stores the unique identifier of the atom associated
         with this position.
 
-        Guid is being used as the datatype because atoms in the Domain model are
-        identified using Guid values.
-
         Storing the AtomId instead of storing another complete Atom object allows this
         position object to refer back to the atom that already exists inside the
         molecular structure.
         */
-        public Guid AtomId { get; }
+        public int AtomId { get; }
 
         /*
         Read-only property that stores the X coordinate of the atom.
@@ -113,7 +110,7 @@ namespace CompoundHandbook.StructureGeneration
         one atom's position (atomId, x, and y)
         These supplied values are then assigned to their corresponding read-only properties.
         */
-        public AtomPosition2D(Guid atomId, double x, double y)
+        public AtomPosition2D(int atomId, double x, double y)
         {
             // Stores the supplied atom identifier in the AtomId property.
             AtomId = atomId;
