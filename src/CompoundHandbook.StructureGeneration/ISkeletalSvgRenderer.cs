@@ -60,6 +60,7 @@ The layout stage determines WHERE the molecular components should appear.
 The rendering stage determines HOW that layout is converted into the SVG representation
 that can ultimately be displayed.
 */
+using CompoundHandbook.Domain;
 
 namespace CompoundHandbook.StructureGeneration
 {
@@ -108,6 +109,6 @@ namespace CompoundHandbook.StructureGeneration
         A concrete class implementing ISkeletalSvgRenderer will provide the actual
         body of the Render method.
         */
-        SvgStructureGeneration Render(MolecularLayout2D layout);
+        SvgStructureGeneration Render(MolecularGraph graph, MolecularLayout2D layout);
     }
 }
