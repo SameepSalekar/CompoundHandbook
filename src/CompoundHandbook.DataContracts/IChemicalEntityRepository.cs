@@ -94,7 +94,7 @@ namespace CompoundHandbook.DataContracts
         retrieve the ChemicalEntity will be defined by the class that implements
         IChemicalEntityRepository.
         */        
-        ChemicalEntity FindById(string Id);
+        ChemicalEntity? FindById(string Id);
 
         /*
         The following method is used to find ChemicalEntity objects using a ChemicalIdentifier.
