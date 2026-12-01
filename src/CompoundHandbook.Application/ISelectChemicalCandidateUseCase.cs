@@ -66,5 +66,6 @@ namespace CompoundHandbook.Application
         with the selected ChemicalEntity.
         */
         AnalyzeChemicalResponse Execute(SelectChemicalCandidateRequest request);
+        AnalyzeChemicalResponse ExecuteConfirmed(CompoundHandbook.Domain.Molecule molecule, SelectChemicalCandidateRequest request);
     }
 }
