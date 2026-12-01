@@ -233,6 +233,10 @@ namespace CompoundHandbook.Resolution
                 For this resolution path, the resolver expects a recognized
                 ChemicalIdentifier to already be available.
                 */
+                case ChemicalInputKind.StructureImage:
+                case ChemicalInputKind.Smiles:
+                case ChemicalInputKind.InChI:
+                case ChemicalInputKind.CatalogId:
                 case ChemicalInputKind.Name:
 
                     /*
@@ -271,12 +275,6 @@ namespace CompoundHandbook.Resolution
                 Therefore, this input kind is currently reported as Unsupported by this
                 particular resolver.
                 */
-                case ChemicalInputKind.StructureImage:
-                    return new ChemicalEntityResolutionResult(ResolutionStatus.Unsupported, null!, Array.Empty<ChemicalEntityCandidate>(), new[]
-                        {
-                            "Structure-image resolution is not not supported by this resolver."
-                        });
-
                 /*
                 'default' handles any ChemicalInputKind value that was not explicitly
                 handled by the cases above.
@@ -287,7 +285,7 @@ namespace CompoundHandbook.Resolution
                 default:
                     return new ChemicalEntityResolutionResult(ResolutionStatus.Unsupported, null!, Array.Empty<ChemicalEntityCandidate>(), new[]
                         {
-                        "The supplied chemical input kind is not supported."
+                            "The supplied chemical input kind is not supported."
                         });
             }
         }
@@ -321,12 +319,7 @@ namespace CompoundHandbook.Resolution
             */            
             IReadOnlyCollection<ChemicalEntity> entities = _entityRepository.FindByFormula(formula);
 
-            /*
-            Pass the matching entities to BuildResult().
-            null is supplied for matchedIdentifier because this resolution path was
-            based upon a ChemicalFormula rather than a matched ChemicalIdentifier.
-            */
-            return BuildResult(entities, null);
+            return BuildResult(entities, new ChemicalIdentifier(ChemicalIdentifierType.Formula, formula.OriginalText));
         }
         
         /*
