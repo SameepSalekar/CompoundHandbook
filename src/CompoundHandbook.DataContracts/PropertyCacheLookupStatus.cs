@@ -73,7 +73,7 @@ namespace CompoundHandbook.DataContracts
         Entry provides the cached-property information associated with
         that lookup.                
         */
-        public CachedPropertyEntry Entry { get; }
+        public CachedPropertyEntry? Entry { get; }
 
         /*
         The following constructor will be called whenever a new
@@ -86,7 +86,7 @@ namespace CompoundHandbook.DataContracts
         The supplied arguments are then assigned to their corresponding
         read-only properties of the PropertyCacheLookupResult object.
         */
-        public PropertyCacheLookupResult(CacheLookupStatus status, CachedPropertyEntry entry) 
+        public PropertyCacheLookupResult(CacheLookupStatus status, CachedPropertyEntry? entry) 
         {
             // Stores the supplied cache-lookup status in the Status property.
             Status = status;
