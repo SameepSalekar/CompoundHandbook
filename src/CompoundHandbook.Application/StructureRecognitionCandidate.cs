@@ -25,39 +25,10 @@ The sealed keyword prevents another class from inheriting from this class.
 The class will contain 3 read-only properties.
 */
 
+using CompoundHandbook.Domain;
+
 namespace CompoundHandbook.Application
 {
     // StructureRecognitionCandidate represents one possible chemical structure by an OCSR operation
-    public sealed class StructureRecognitionCandidate
-    {
-        /*
-        Confidence stores the confidence associated with this recognition candidate.
-        The value is represented using double so that fractional numerical confidence values can be stored.
-        This class does not define how the confidence value must be interpreted.
-        That interpretation belongs to the OCSR provider that produced the candidate.
-        */
-        public double Confidence { get; }
-
-        // Smiles stores the SMILES representation produced for the recognized chemical structure.
-        public string Smiles { get; }
-
-        // InChI stores the InChI representation produced for the recognized chemical structures
-        public string InChI { get; }
-
-        // The constructor creates a StructureRecognitionCandidate. 
-        // It stores the supplied argument in its corresponding read-only property.
-        public StructureRecognitionCandidate(double confidence, string smiles, string inChI)
-        {
-            // Store the confidence associated with this candidate.
-            Confidence = confidence;
-
-            // Store the recognized SMILES representation.
-            Smiles = smiles;
-
-            // Store the recognized InChI representation.
-            InChI = inChI;
-
-        }
-
-    }
+    public sealed record StructureRecognitionCandidate(Molecule Molecule, string Formula, string Smiles, string InChI, bool CatalogMatch = false);
 }
