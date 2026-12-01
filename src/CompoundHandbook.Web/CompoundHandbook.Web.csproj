@@ -2,6 +2,12 @@
 
   <ItemGroup>
     <ProjectReference Include="..\CompoundHandbook.Application\CompoundHandbook.Application.csproj" />
+    <ProjectReference Include="..\CompoundHandbook.Infrastructure\CompoundHandbook.Infrastructure.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Update="Catalog/**/*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Catalog/LICENSE.txt;Catalog/NOTICE.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <PropertyGroup>
