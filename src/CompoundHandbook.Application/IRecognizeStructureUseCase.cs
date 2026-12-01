@@ -44,14 +44,6 @@ namespace CompoundHandbook.Application
     */
     public interface IRecognizeStructureUseCase 
     {
-        /*
-        'Execute' begins the chemical structure recognition workflow. Here the 
-        parameter is 'input' which is a StructureImageInput that contains the 
-        Content and ContentType. The return value is 'StructureRecognitionResult'
-        contains the overall recognition outcome, candidate structures, and 
-        associated messages. The interface defines WHAT operation is available.
-        The implementing class will define HOW the operation is coordinated.
-        */
-        StructureRecognitionResult Execute(StructureImageInput input);
+        Task<StructureRecognitionResult> ExecuteAsync(StructureImageInput input, CancellationToken cancellationToken);
     }
 }
