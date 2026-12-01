@@ -36,6 +36,8 @@ namespace CompoundHandbook.Domain
         InChIKey,
 
         // Identifies the corresponding record for this chemical entity in an external database
-        ExternalDatabaseId
+        ExternalDatabaseId,
+
+        Formula
     }
 }
